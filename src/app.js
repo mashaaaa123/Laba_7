@@ -9,16 +9,21 @@ const CATEGORIES = [
   { value: 'other', label: 'Другое' },
 ];
 
+const TYPE_LABELS = {
+  lost: 'Потеряно',
+  found: 'Найдено',
+};
+
 export function renderApp(root) {
   root.innerHTML = `
-    <h1>Lost &amp; Found Board</h1>
+    <h1>Доска находок и потерь</h1>
 
     <section id="settings">
       <label>Адрес сервера:
         <input id="server-url" type="text" placeholder="http://localhost:8000" />
       </label>
       <button id="save-url">Сохранить</button>
-      <button id="clear-url">Сбросить</button>
+      <button id="clear-url" class="secondary">Сбросить</button>
       <span id="url-status"></span>
     </section>
 
@@ -33,7 +38,7 @@ export function renderApp(root) {
       </select>
       <select id="f-category">
         <option value="">Все категории</option>
-        ${CATEGORIES.map(c => `<option value="${c.value}">${c.label}</option>`).join('')}
+        ${CATEGORIES.map((c) => `<option value="${c.value}">${c.label}</option>`).join('')}
       </select>
       <select id="f-resolved">
         <option value="">Любой статус</option>
@@ -47,16 +52,16 @@ export function renderApp(root) {
     <section id="create">
       <h2>Новое объявление</h2>
       <form id="create-form">
-        <input id="i-title" type="text" placeholder="Название (мин. 3)" required minlength="3" maxlength="200" />
-        <textarea id="i-description" placeholder="Описание" maxlength="2000"></textarea>
+        <input id="i-title" type="text" placeholder="Название (мин. 3 символа)" required minlength="3" maxlength="200" />
+        <textarea id="i-description" placeholder="Описание: где и когда потеряли или нашли"></textarea>
         <select id="i-type" required>
           <option value="lost">Потеряно</option>
           <option value="found">Найдено</option>
         </select>
         <select id="i-category" required>
-          ${CATEGORIES.map(c => `<option value="${c.value}">${c.label}</option>`).join('')}
+          ${CATEGORIES.map((c) => `<option value="${c.value}">${c.label}</option>`).join('')}
         </select>
-        <input id="i-contact" type="text" placeholder="Контакт (мин. 3)" required minlength="3" maxlength="200" />
+        <input id="i-contact" type="text" placeholder="Контакт для связи (мин. 3 символа)" required minlength="3" maxlength="200" />
         <button type="submit">Создать</button>
       </form>
     </section>
@@ -128,10 +133,7 @@ export function renderApp(root) {
   async function refresh() {
     if (!getServerUrl()) return;
     try {
-      const [items, stats] = await Promise.all([
-        listItems(currentFilters()),
-        getStats(),
-      ]);
+      const [items, stats] = await Promise.all([listItems(currentFilters()), getStats()]);
       renderStats(stats);
       renderList(items);
     } catch (err) {
@@ -141,40 +143,46 @@ export function renderApp(root) {
 
   function renderStats(s) {
     statsEl.innerHTML = `
-      <strong>Всего:</strong> ${s.total} |
-      <strong>Потеряно:</strong> ${s.lost} |
-      <strong>Найдено:</strong> ${s.found} |
-      <strong>Возвращено:</strong> ${s.resolved}
+      <span><strong>Всего:</strong> ${s.total}</span>
+      <span><strong>Потеряно:</strong> ${s.lost}</span>
+      <span><strong>Найдено:</strong> ${s.found}</span>
+      <span><strong>Возвращено:</strong> ${s.resolved}</span>
     `;
   }
 
   function renderList(items) {
     listEl.innerHTML = '';
     if (!items.length) {
-      listEl.innerHTML = '<li>Пусто</li>';
+      listEl.innerHTML = '<li>Объявлений пока нет</li>';
       return;
     }
     for (const it of items) {
       const li = document.createElement('li');
-      li.className = it.resolved ? 'resolved' : '';
-      li.innerHTML = `
-        <strong></strong>
-        <span class="meta"></span>
-        <p class="desc"></p>
-        <span class="contact"></span>
-        <div class="actions"></div>
-      `;
-      li.querySelector('strong').textContent = it.title;
-      li.querySelector('.meta').textContent =
-        ` [${it.item_type === 'lost' ? 'потеряно' : 'найдено'} / ${it.category}]` +
-        (it.resolved ? ' ✅ возвращено' : '');
-      li.querySelector('.desc').textContent = it.description || '';
-      li.querySelector('.contact').textContent = 'Контакт: ' + it.contact;
+      if (it.resolved) li.classList.add('resolved');
 
-      const actions = li.querySelector('.actions');
+      const title = document.createElement('div');
+      title.className = 'item-title';
+      title.textContent = it.title;
+
+      const meta = document.createElement('div');
+      meta.className = 'item-meta';
+      const cat = CATEGORIES.find((c) => c.value === it.category)?.label || it.category;
+      meta.textContent = `${TYPE_LABELS[it.item_type] || it.item_type} · ${cat}` + (it.resolved ? ' · Возвращено' : '');
+
+      const desc = document.createElement('div');
+      desc.className = 'item-desc';
+      desc.textContent = it.description || 'Без описания';
+
+      const contact = document.createElement('div');
+      contact.className = 'item-contact';
+      contact.textContent = 'Контакт: ' + it.contact;
+
+      const actions = document.createElement('div');
+      actions.className = 'item-actions';
 
       if (!it.resolved) {
         const btnR = document.createElement('button');
+        btnR.className = 'success';
         btnR.textContent = 'Отметить возвращённым';
         btnR.addEventListener('click', async () => {
           await resolveItem(it.id);
@@ -184,6 +192,7 @@ export function renderApp(root) {
       }
 
       const btnD = document.createElement('button');
+      btnD.className = 'danger';
       btnD.textContent = 'Удалить';
       btnD.addEventListener('click', async () => {
         await deleteItem(it.id);
@@ -191,6 +200,7 @@ export function renderApp(root) {
       });
       actions.appendChild(btnD);
 
+      li.append(title, meta, desc, contact, actions);
       listEl.appendChild(li);
     }
   }
